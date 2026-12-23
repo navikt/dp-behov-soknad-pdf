@@ -3,6 +3,9 @@ package no.nav.dagpenger.innsending.pdf
 import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder
 import io.github.oshai.kotlinlogging.KotlinLogging
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Entities
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
@@ -44,8 +47,21 @@ internal object PdfBuilder {
             ),
         )
 
-    internal fun lagPdf(html: String): ByteArray =
-        try {
+    // openhtmltopdf krever gyldig XML. Mottatt HTML kan mangle sluttagger, så den normaliseres først.
+    internal fun tilXhtml(html: String): String =
+        Jsoup
+            .parse(html)
+            .outputSettings(
+                Document
+                    .OutputSettings()
+                    .syntax(Document.OutputSettings.Syntax.xml)
+                    .escapeMode(Entities.EscapeMode.xhtml)
+                    .prettyPrint(false),
+            ).html()
+
+    internal fun lagPdf(rawHtml: String): ByteArray {
+        val html = tilXhtml(rawHtml)
+        return try {
             ByteArrayOutputStream().use {
                 PdfRendererBuilder()
                     .apply {
@@ -64,7 +80,7 @@ internal object PdfBuilder {
                             )
                         }
                     }.usePdfAConformance(PdfRendererBuilder.PdfAConformance.PDFA_2_U)
-                    .usePdfUaAccessbility(true)
+                    .usePdfUaAccessibility(true)
                     .useColorProfile("/sRGB2014.icc".fileAsByteArray())
                     .defaultTextDirection(BaseRendererBuilder.TextDirection.LTR)
                     .withHtmlContent(html, null)
@@ -76,4 +92,5 @@ internal object PdfBuilder {
             sikkerlogg.error(e) { "Kunne ikke lage PDF av søknaden. HTML=$html" }
             throw e
         }
+    }
 }
